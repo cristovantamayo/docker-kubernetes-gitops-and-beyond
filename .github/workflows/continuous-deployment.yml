@@ -18,8 +18,23 @@ jobs:
         password: ${{ secrets.DOCKER_ACCESS_TOKEN }}
 
 
+    - name: Setup Java
     - uses: actions/setup-java@v4
       with:
         java-version: '21'
         distribution: 'temurin'
         cache: maven
+
+    - name: Build Application .jar
+      working-directory: ./dockerization/restapi
+      run: mvn clean package -DskipTests
+
+    - name: Docker compose build
+      working-directory: ./dockerization
+      run: docker compose build
+
+    - name: Push Image to DockerHub Registry
+      run: |
+        docker tag ${{ secrets.DOCKER_USERNAME }}/restapi:latest ${{ secrets.DOCKER_USERNAME }}/restapi:${{github.run_id}}
+        docker push ${{ secrets.DOCKER_USERNAME }}/restapi:${{github.run_id}}
+        docker push ${{ secrets.DOCKER_USERNAME }}/restapi:latest
