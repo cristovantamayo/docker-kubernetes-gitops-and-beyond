@@ -38,6 +38,16 @@ services:
         condition: service_healthy
     networks:
       - restapi-network
+  portainer:
+    image: portainer/portainer-ce:latest
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - portainer_data:/data
+    networks:
+      - restapi-network
 
 networks:
   restapi-network:
@@ -45,3 +55,4 @@ networks:
 
 volumes:
   db_data:
+  portainer_data:
