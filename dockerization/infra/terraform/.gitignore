@@ -1,0 +1,24 @@
+# Local .terraform directories
+**/.terraform/*
+
+# Terraform state files (contêm segredos em texto claro no state local)
+*.tfstate
+*.tfstate.*
+
+# Crash log files
+crash.log
+crash.*.log
+
+# Arquivos de variáveis locais com overrides ou segredos
+*.tfvars
+!*.tfvars.example
+*.tfvars.json
+
+# Override files
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Plan files binários
+*.tfplan

@@ -1,0 +1,87 @@
+#!/bin/bash
+set -euo pipefail
+
+exec > >(tee /var/log/restapi-bootstrap.log | logger -t restapi-bootstrap) 2>&1
+
+dnf update -y
+dnf install -y docker jq
+
+systemctl enable --now docker
+usermod -aG docker ec2-user
+
+# Instala Docker Compose v2 como plugin CLI (AL2023 não inclui o plugin no repositório padrão)
+mkdir -p /usr/local/lib/docker/cli-plugins
+COMPOSE_VERSION="v2.32.4"
+curl -fsSL "https://github.com/docker/compose/releases/download/$${COMPOSE_VERSION}/docker-compose-linux-x86_64" \
+  -o /usr/local/lib/docker/cli-plugins/docker-compose
+chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+
+mkdir -p /opt/restapi
+
+cat <<'EOF' > /opt/restapi/docker-compose.aws.yaml
+services:
+  restapi:
+    image: ${ecr_repository_url}:${image_tag}
+    container_name: restapi
+    restart: unless-stopped
+    ports:
+      - "${app_port}:8080"
+    env_file:
+      - .env
+    volumes:
+      - uploads_data:/app/uploads
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  uploads_data:
+EOF
+
+cat <<'EOF' > /opt/restapi/deploy.sh
+#!/bin/bash
+set -euo pipefail
+
+AWS_REGION="${aws_region}"
+ECR_REPO="${ecr_repository_url}"
+ECR_REGISTRY="$${ECR_REPO%%/*}"
+SECRET_ARN="${db_secret_arn}"
+
+echo "[deploy] Buscando credenciais do RDS no Secrets Manager..."
+SECRET_JSON=$(aws secretsmanager get-secret-value \
+  --region "$${AWS_REGION}" \
+  --secret-id "$${SECRET_ARN}" \
+  --query SecretString \
+  --output text)
+
+JDBC_URL=$(echo "$${SECRET_JSON}" | jq -r '.jdbc_url')
+DB_USER=$(echo "$${SECRET_JSON}" | jq -r '.username')
+DB_PASS=$(echo "$${SECRET_JSON}" | jq -r '.password')
+
+umask 077
+cat <<ENVEOF > /opt/restapi/.env
+TZ=${app_timezone}
+SPRING_DATASOURCE_URL=$${JDBC_URL}
+SPRING_DATASOURCE_USERNAME=$${DB_USER}
+SPRING_DATASOURCE_PASSWORD=$${DB_PASS}
+ENVEOF
+
+echo "[deploy] Autenticando no Amazon ECR ($${ECR_REGISTRY})..."
+aws ecr get-login-password --region "$${AWS_REGION}" \
+  | docker login --username AWS --password-stdin "$${ECR_REGISTRY}"
+
+echo "[deploy] Baixando imagem e subindo container restapi..."
+cd /opt/restapi
+docker compose -f docker-compose.aws.yaml pull
+docker compose -f docker-compose.aws.yaml up -d --remove-orphans
+docker image prune -f
+echo "[deploy] Concluído."
+EOF
+
+chmod +x /opt/restapi/deploy.sh
+chown -R ec2-user:ec2-user /opt/restapi
+
+# Primeiro deploy: não falha o bootstrap se a imagem ainda não foi enviada ao ECR
+/opt/restapi/deploy.sh || echo "[bootstrap] Imagem ainda não disponível no ECR. Faça o push da imagem e execute: sudo /opt/restapi/deploy.sh"
