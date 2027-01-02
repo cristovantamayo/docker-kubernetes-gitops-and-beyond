@@ -7,7 +7,7 @@ Entender como o Terraform monta a infraestrutura inteira a partir do diretório 
 
 | Arquivo | Papel Cognitivo | O que contém |
 | :--- | :--- | :--- |
-| `versions.tf` | **Contrato de Ferramentas** | Versão mínima do Terraform (`>= 1.17.0`), providers (`aws ~> 6.75`, `random ~> 3.7`) e configuração de backend de state. |
+| `versions.tf` | **Contrato de Ferramentas** | Versão mínima do Terraform (`>= 1.17.0`), providers (`aws ~> 6.75`, `random ~> 3.7`, `github ~> 6.13`) e configuração de backend de state. |
 | `providers.tf` | **Conexão com a AWS** | Região de deploy (`us-east-1`) e `default_tags` aplicadas automaticamente em **todos** os recursos. |
 | `variables.tf` | **Parâmetros de Entrada** | Tudo que muda entre ambientes (CIDRs, tipo de EC2/RDS, porta, tag da imagem). |
 | `terraform.tfvars.example` | **Modelo de Valores** | Exemplo seguro para copiar para `terraform.tfvars` (que é ignorado no Git). |
@@ -24,11 +24,14 @@ flowchart LR
     ECR["1. module.ecr<br/>Repositório Docker"]
     RDS["2. module.rds<br/>MySQL 8.4 + Secrets Manager"]
     EC2["3. module.compute<br/>EC2 + IAM + Docker Compose"]
+    OIDC["4. module.github_oidc<br/>OIDC Role + GitHub Secrets/Vars"]
 
     NET -- "private_subnet_ids<br/>rds_security_group_id" --> RDS
     NET -- "public_subnet_ids[0]<br/>ec2_security_group_id" --> EC2
     ECR -- "repository_url" --> EC2
     RDS -- "db_secret_arn" --> EC2
+    ECR -- "repository_arn" --> OIDC
+    EC2 -- "instance_arn<br/>instance_id" --> OIDC
 ```
 
 ### Ordem real de execução gerada pelo Terraform
