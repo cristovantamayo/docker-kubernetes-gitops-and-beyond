@@ -16,9 +16,17 @@ data "aws_iam_openid_connect_provider" "github" {
   url = "https://token.actions.githubusercontent.com"
 }
 
+data "github_user" "owner" {
+  username = var.github_owner
+}
+
+data "github_repository" "this" {
+  name = var.github_repo_name
+}
+
 locals {
   oidc_provider_arn = var.create_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : data.aws_iam_openid_connect_provider.github[0].arn
-  github_full_repo  = "${var.github_owner}/${var.github_repo_name}"
+  github_oidc_sub   = "repo:${data.github_user.owner.login}@${data.github_user.owner.id}/${data.github_repository.this.name}@${data.github_repository.this.repo_id}:ref:refs/heads/${var.github_branch}"
 }
 
 resource "aws_iam_role" "github_actions" {
@@ -39,7 +47,7 @@ resource "aws_iam_role" "github_actions" {
         Condition = {
           StringEquals = {
             "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-            "token.actions.githubusercontent.com:sub" = "repo:${local.github_full_repo}:ref:refs/heads/${var.github_branch}"
+            "token.actions.githubusercontent.com:sub" = local.github_oidc_sub
           }
         }
       }

@@ -43,16 +43,17 @@ terraform {
 - Quando `create_oidc_provider = true`, o módulo cria o recurso `aws_iam_openid_connect_provider.github`.
 - Quando `create_oidc_provider = false` (conta já possui o provider ou segundo ambiente `prod`), o bloco `data "aws_iam_openid_connect_provider"` consulta o ARN existente sem conflito.
 
-### C. Trust Policy Estrita (`StringEquals`)
+### C. Trust Policy Estrita (`StringEquals` com IDs Imutáveis)
 ```json
 "Condition": {
   "StringEquals": {
     "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-    "token.actions.githubusercontent.com:sub": "repo:cristovantamayo/docker-kubernetes-gitops-and-beyond:ref:refs/heads/main"
+    "token.actions.githubusercontent.com:sub": "repo:<owner>@<owner_id>/<repo>@<repo_id>:ref:refs/heads/main"
   }
 }
 ```
 - **Por que `StringEquals` em vez de `StringLike` com `*`?**: garante que apenas execuções disparadas na branch `main` do seu repositório exato assumam a Role — Pull Requests de forks ou branches de teste são rejeitados pela AWS STS.
+- **Por que `@<owner_id>` e `@<repo_id>` via `data.github_user` e `data.github_repository`?**: o GitHub emite o claim `sub` com os IDs numéricos imutáveis do owner e do repositório (proteção contra *owner/repo resurrection attacks*). Consultar `data.github_user.owner` e `data.github_repository.this` no Terraform monta o `sub` automaticamente com o casing e os IDs canônicos, sem hardcode.
 
 ### D. Política Inline de Menor Privilégio
 1. **`ecr:GetAuthorizationToken`** em `*` (exigência da API AWS para obter o token de login Docker).
